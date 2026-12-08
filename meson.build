@@ -177,6 +177,13 @@ endif
 have_jni = false
 have_java = add_languages('java', required: get_option('jni'))
 if have_java
+  # Suppress otherwise-numerous doclint warnings. The Java wrappers
+  # are trivial and we don't want to duplicate docs from the C++ API.
+  # Recent Java also adds safety warnings about loading native
+  # libraries, which I think are fine and appropriate, so we don't
+  # suppress those.
+  add_project_arguments('-Xdoclint:-missing', language: 'java')
+
   # At the time of writing this causes a spurious Meson warning:
   # "Project targets '>= 0.53.0' but uses feature introduced in
   # '0.62.0': dep 'jni' custom lookup." It's spurious because this
