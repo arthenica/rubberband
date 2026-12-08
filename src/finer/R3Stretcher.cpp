@@ -244,6 +244,11 @@ R3Stretcher::setFormantScale(double scale)
         }
     }
 
+    if (scale < 0.0 || scale != scale) {
+        m_log.log(0, "WARNING: Formant scale must be zero or greater! Resetting it to default, no separate formant shift will happen", scale);
+        scale = 0.0;
+    }
+
     m_formantScale = scale;
 }
 
@@ -325,11 +330,11 @@ R3Stretcher::createResampler()
 void
 R3Stretcher::calculateHop()
 {
-    if (m_pitchScale <= 0.0) {
-        // This special case is likelier than one might hope, because
-        // of naive initialisations in programs that set it from a
-        // variable
-        m_log.log(0, "WARNING: Pitch scale must be greater than zero! Resetting it to default, no pitch shift will happen", m_pitchScale);
+    if (m_pitchScale <= 0.0 || m_pitchScale != m_pitchScale || m_pitchScale == m_pitchScale/2.0) {
+        // The case of 0.0 in particular is likelier than one might
+        // hope, because of naive initialisations in programs that set
+        // it from a variable
+        m_log.log(0, "WARNING: Pitch scale must be greater than zero and finite! Resetting it to default, no pitch shift will happen", m_pitchScale);
         m_pitchScale = 1.0;
     }
     if (m_timeRatio <= 0.0) {

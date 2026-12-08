@@ -53,6 +53,15 @@ class RubberBandStretcher::Impl
         }
     };
 
+    static size_t validateChannelCount(size_t channels,
+                                       std::shared_ptr<RubberBandStretcher::Logger> logger) {
+        if (channels > 0) return channels;
+        if (logger) {
+            logger->log("RubberBandStretcher: WARNING: Channel count must be at least 1; defaulting to 1");
+        }
+        return 1;
+    }
+
     Log makeRBLog(std::shared_ptr<RubberBandStretcher::Logger> logger) {
         if (logger) {
             return Log(
@@ -77,13 +86,17 @@ public:
          std::shared_ptr<RubberBandStretcher::Logger> logger,
          double initialTimeRatio, double initialPitchScale) :
         m_r2 (!(options & OptionEngineFiner) ?
-              new R2Stretcher(sampleRate, channels, options,
+              new R2Stretcher(sampleRate,
+                              validateChannelCount(channels, logger),
+                              options,
                               initialTimeRatio, initialPitchScale,
                               makeRBLog(logger))
               : nullptr),
         m_r3 ((options & OptionEngineFiner) ?
               new R3Stretcher(R3Stretcher::Parameters
-                              (double(sampleRate), channels, options),
+                              (double(sampleRate),
+                               validateChannelCount(channels, logger),
+                               options),
                               initialTimeRatio, initialPitchScale,
                               makeRBLog(logger))
               : nullptr)

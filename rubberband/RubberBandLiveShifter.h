@@ -152,6 +152,16 @@ public:
     /**
      * Construct a pitch shifter object to run at the given sample
      * rate, with the given number of channels.
+     *
+     * The best balance of quality with efficiency is provided at
+     * sample rates of 44100 or 48000 Hz.  Other rates may be used,
+     * and the shifter should produce sensible output with any rate
+     * from 8000 to 192000 Hz, but you are advised to use 44100 or
+     * 48000 where practical. Do not use rates below 8000 or above
+     * 192000 Hz.
+     *
+     * The channel count must be at least 1. A channel count of 0 is
+     * rounded to 1.
      */
     RubberBandLiveShifter(size_t sampleRate, size_t channels,
                           Options options);
@@ -202,6 +212,9 @@ public:
      * mutex or similar mechanism to ensure that setPitchScale and
      * shift() cannot be run at once (there is no internal mutex for
      * this purpose).
+     *
+     * The ratio must be greater than zero, unlike setFormantScale for
+     * which 0.0 is a permitted special case.
      */
     void setPitchScale(double scale);
 

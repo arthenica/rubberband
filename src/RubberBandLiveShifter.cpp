@@ -76,7 +76,9 @@ public:
          std::shared_ptr<RubberBandLiveShifter::Logger> logger,
          RubberBandLiveShifter::Options options) :
         m_s (new R3LiveShifter
-             (R3LiveShifter::Parameters(double(sampleRate), channels,
+             (R3LiveShifter::Parameters(double(sampleRate),
+                                        // channels is validated by R3LiveShifter
+                                        int(channels),
                                         options),
               makeRBLog(logger)))
     {

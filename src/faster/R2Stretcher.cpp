@@ -967,18 +967,17 @@ R2Stretcher::study(const float *const *input, size_t samples, bool final)
     ChannelData &cd = *m_channelData[0];
     RingBuffer<float> &inbuf = *cd.inbuf;
 
-    const float *mixdown;
+    const float *mixdown = 0;
     float *mdalloc = 0;
 
-    if (m_channels > 1 || final) {
+    // If samples is zero, input is permitted to be NULL, so we must
+    // not dereference it in that case
+
+    if (samples > 0 && (m_channels > 1 || final)) {
         // mix down into a single channel for analysis
         mdalloc = new float[samples];
         for (size_t i = 0; i < samples; ++i) {
-            if (i < samples) {
-                mdalloc[i] = input[0][i];
-            } else {
-                mdalloc[i] = 0.f;
-            }
+            mdalloc[i] = input[0][i];
         }
         for (size_t c = 1; c < m_channels; ++c) {
             for (size_t i = 0; i < samples; ++i) {
@@ -989,7 +988,7 @@ R2Stretcher::study(const float *const *input, size_t samples, bool final)
             mdalloc[i] /= m_channels;
         }
         mixdown = mdalloc;
-    } else {
+    } else if (samples > 0) {
         mixdown = input[0];
     }
 
@@ -1090,7 +1089,7 @@ R2Stretcher::study(const float *const *input, size_t samples, bool final)
         }
     }
 
-    if (m_channels > 1 || final) delete[] mdalloc;
+    delete[] mdalloc;
 }
 
 vector<int>

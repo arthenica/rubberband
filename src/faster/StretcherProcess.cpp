@@ -165,6 +165,10 @@ R2Stretcher::consumeChannel(size_t c,
 
     const float *input = 0;
 
+    // As with study(), a zero-length block may have a NULL input
+
+    if (samples == 0) return 0;
+
     bool useMidSide =
         ((m_options & RubberBandStretcher::OptionChannelsTogether) &&
          (m_channels >= 2) &&

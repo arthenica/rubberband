@@ -488,6 +488,9 @@ public:
      * are advised to use 44100 or 48000 where practical. Do not use
      * rates below 8000 or above 192000 Hz.
      *
+     * The channel count must be at least 1. A channel count of 0 is
+     * rounded to 1.
+     *
      * Initial time and pitch scaling ratios and other processing
      * options may be provided. In particular, the behaviour of the
      * stretcher depends strongly on whether offline or real-time mode
@@ -603,6 +606,9 @@ public:
      * same thread as process(), or provide your own mutex or similar
      * mechanism to ensure that setPitchScale and process() cannot be
      * run at once (there is no internal mutex for this purpose).
+     *
+     * A non-positive or non-finite ratio is replaced with 1.0, with a
+     * warning; getPitchScale() reports the value actually in use.
      */
     void setPitchScale(double scale);
 
@@ -677,7 +683,7 @@ public:
      * from the start of their stretcher's output.
      *
      * Ensure you have set the time and pitch scale factors to their
-     * proper starting values before calling getRequiredStartPad() or
+     * proper starting values before calling getPreferredStartPad() or
      * getStartDelay().
      *
      * In Offline mode, padding and delay compensation are handled

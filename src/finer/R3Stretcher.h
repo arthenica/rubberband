@@ -384,6 +384,10 @@ protected:
     Parameters validateSampleRate(const Parameters &params) {
         Parameters validated { params };
         double minRate = 8000.0, maxRate = 192000.0;
+        if (params.channels < 1) {
+            m_log.log(0, "R3Stretcher: WARNING: Channel count must be at least 1; defaulting to 1", params.channels);
+            validated.channels = 1;
+        }
         if (params.sampleRate < minRate) {
             m_log.log(0, "R3Stretcher: WARNING: Unsupported sample rate", params.sampleRate);
             m_log.log(0, "R3Stretcher: Minimum rate is", minRate);

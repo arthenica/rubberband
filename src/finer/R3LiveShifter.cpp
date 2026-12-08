@@ -40,7 +40,8 @@ R3LiveShifter::R3LiveShifter(Parameters parameters, Log log) :
             (m_parameters.sampleRate, true),
             m_log),
     m_guideConfiguration(m_guide.getConfiguration()),
-    m_channelAssembly(m_parameters.channels),
+    m_channelAssembly(m_parameters.channels), // NB validateSampleRate
+                                              // already checked channels>0
     m_initialResamplerDelays(32, 32),
     m_useReadahead(false),
     m_prevInhop(m_limits.maxInhopWithReadahead / 2),
@@ -174,6 +175,12 @@ R3LiveShifter::setPitchScale(double scale)
 {
     m_log.log(2, "R3LiveShifter::setPitchScale", scale);
 
+    if (scale <= 0.0 || scale != scale || scale == scale/2.0) {
+        // As in R3Stretcher::calculateHop
+        m_log.log(0, "WARNING: Pitch scale must be greater than zero and finite! Resetting it to default, no pitch shift will happen", scale);
+        scale = 1.0;
+    }
+
     if (scale == m_pitchScale) return;
     m_pitchScale = scale;
 
@@ -186,6 +193,11 @@ void
 R3LiveShifter::setFormantScale(double scale)
 {
     m_log.log(2, "R3LiveShifter::setFormantScale", scale);
+    if (scale < 0.0 || scale != scale) {
+        m_log.log(0, "WARNING: Formant scale must be zero or greater! Resetting it to default, no separate formant shift will happen", scale);
+        scale = 0.0;
+    }
+        
     m_formantScale = scale;
 }
 
