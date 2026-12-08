@@ -930,7 +930,8 @@ public:
      * "input" should point to de-interleaved audio data with one
      * float array per channel. Sample values are conventionally
      * expected to be in the range -1.0f to +1.0f.  "samples" supplies
-     * the number of audio sample frames available in "input".
+     * the number of audio sample frames available in "input", and
+     * must not exceed getProcessSizeLimit().
      *
      * Note that the value of "samples" refers to the number of audio
      * sample frames, which may be multi-channel, not the number of
