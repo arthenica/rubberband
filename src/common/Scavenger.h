@@ -27,6 +27,7 @@
 #include <vector>
 #include <list>
 #include <utility>
+#include <atomic>
 #include <iostream>
 
 #ifndef _MSC_VER
@@ -52,9 +53,6 @@ namespace RubberBand {
  * -- it's just a quick hack for use with things like plugins.
  */
 
-//!!! should review this, it's not really thread safe owing to lack of
-//!!! atomic updates
-
 template <typename T>
 class Scavenger
 {
@@ -75,21 +73,27 @@ public:
     void scavenge(bool clearNow = false);
 
 protected:
-    typedef std::pair<T *, int> ObjectTimePair;
+    struct ObjectTimePair {
+        std::atomic<T *> object;
+        std::atomic<int> time;
+        ObjectTimePair() : object(nullptr), time(0) { }
+    };
     typedef std::vector<ObjectTimePair> ObjectTimeList;
     ObjectTimeList m_objects;
     int m_sec;
 
-    typedef std::list<T *> ObjectList;
+    // Fixed size and preallocated, so that claim() never allocates
+    typedef std::vector<T *> ObjectList;
     ObjectList m_excess;
-    int m_lastExcess;
-    Mutex m_excessMutex;
+    std::atomic<size_t> m_excessHead;
+    std::atomic<size_t> m_excessTail;
+    std::atomic<int> m_lastExcess;
     void pushExcess(T *);
     void clearExcess(int);
 
-    unsigned int m_claimed;
-    unsigned int m_scavenged;
-    unsigned int m_asExcess;
+    std::atomic<unsigned int> m_claimed;
+    std::atomic<unsigned int> m_scavenged;
+    std::atomic<unsigned int> m_asExcess;
 };
 
 
@@ -128,8 +132,11 @@ private:
 
 template <typename T>
 Scavenger<T>::Scavenger(int sec, int defaultObjectListSize) :
-    m_objects(ObjectTimeList(defaultObjectListSize)),
+    m_objects(defaultObjectListSize),
     m_sec(sec),
+    m_excess(64, nullptr),
+    m_excessHead(0),
+    m_excessTail(0),
     m_lastExcess(0),
     m_claimed(0),
     m_scavenged(0),
@@ -140,16 +147,12 @@ Scavenger<T>::Scavenger(int sec, int defaultObjectListSize) :
 template <typename T>
 Scavenger<T>::~Scavenger()
 {
-    if (m_scavenged < m_claimed) {
-	for (size_t i = 0; i < m_objects.size(); ++i) {
-	    ObjectTimePair &pair = m_objects[i];
-	    if (pair.first != 0) {
-		T *ot = pair.first;
-		pair.first = 0;
-		delete ot;
-		++m_scavenged;
-	    }
-	}
+    for (size_t i = 0; i < m_objects.size(); ++i) {
+        T *ot = m_objects[i].object.exchange(nullptr);
+        if (ot) {
+            delete ot;
+            ++m_scavenged;
+        }
     }
 
     clearExcess(0);
@@ -159,25 +162,29 @@ template <typename T>
 void
 Scavenger<T>::claim(T *t)
 {
-//    std::cerr << "Scavenger::claim(" << t << ")" << std::endl;
-
     struct timeval tv;
     (void)gettimeofday(&tv, 0);
     int sec = tv.tv_sec;
 
     for (size_t i = 0; i < m_objects.size(); ++i) {
-	ObjectTimePair &pair = m_objects[i];
-	if (pair.first == 0) {
-	    pair.second = sec;
-	    pair.first = t;
-	    ++m_claimed;
-	    return;
-	}
+        ObjectTimePair &pair = m_objects[i];
+        if (pair.object.load(std::memory_order_relaxed) != nullptr) {
+            continue;
+        }
+        // Be sure to set time first
+        pair.time.store(sec, std::memory_order_relaxed);
+        T *expected = nullptr;
+        if (pair.object.compare_exchange_strong(expected, t,
+                                                std::memory_order_release,
+                                                std::memory_order_relaxed)) {
+            ++m_claimed;
+            return;
+        }
     }
 
 #ifdef DEBUG_SCAVENGER
     std::cerr << "WARNING: Scavenger::claim(" << t << "): run out of slots (at "
-              << m_objects.size() << "), using non-RT-safe method" << std::endl;
+              << m_objects.size() << "), using excess list" << std::endl;
 #endif
     pushExcess(t);
 }
@@ -190,26 +197,29 @@ Scavenger<T>::scavenge(bool clearNow)
     std::cerr << "Scavenger::scavenge: claimed " << m_claimed << ", scavenged " << m_scavenged << ", cleared as excess " << m_asExcess << std::endl;
 #endif
 
-    if (m_scavenged >= m_claimed) return;
-    
+    if (m_scavenged.load() >= m_claimed.load()) return;
+
     struct timeval tv;
     (void)gettimeofday(&tv, 0);
     int sec = tv.tv_sec;
     bool anything = false;
 
     for (size_t i = 0; i < m_objects.size(); ++i) {
-	ObjectTimePair &pair = m_objects[i];
-        if (!pair.first) continue;
-	if (clearNow || pair.second + m_sec < sec) {
-	    T *ot = pair.first;
-	    pair.first = 0;
-	    delete ot;
-	    ++m_scavenged;
-            anything = true;
-	}
+        ObjectTimePair &pair = m_objects[i];
+        if (pair.object.load(std::memory_order_acquire) == nullptr) {
+            continue;
+        }
+        if (clearNow || pair.time.load(std::memory_order_relaxed) + m_sec < sec) {
+            T *ot = pair.object.exchange(nullptr, std::memory_order_acquire);
+            if (ot) {
+                delete ot;
+                ++m_scavenged;
+                anything = true;
+            }
+        }
     }
 
-    if (clearNow || anything || (sec > m_lastExcess + m_sec)) {
+    if (clearNow || anything || (sec > m_lastExcess.load() + m_sec)) {
         clearExcess(sec);
     }
 }
@@ -218,12 +228,20 @@ template <typename T>
 void
 Scavenger<T>::pushExcess(T *t)
 {
-    m_excessMutex.lock();
-    m_excess.push_back(t);
     struct timeval tv;
     (void)gettimeofday(&tv, 0);
-    m_lastExcess = tv.tv_sec;
-    m_excessMutex.unlock();
+    m_lastExcess.store(tv.tv_sec, std::memory_order_relaxed);
+
+    size_t head = m_excessHead.load(std::memory_order_relaxed);
+    size_t tail = m_excessTail.load(std::memory_order_acquire);
+    if (head - tail < m_excess.size()) {
+        m_excess[head % m_excess.size()] = t;
+        m_excessHead.store(head + 1, std::memory_order_release);
+    } else {
+        // no room left
+        delete t;
+        ++m_asExcess;
+    }
 }
 
 template <typename T>
@@ -231,18 +249,19 @@ void
 Scavenger<T>::clearExcess(int sec)
 {
 #ifdef DEBUG_SCAVENGER
-    std::cerr << "Scavenger::clearExcess: Excess now " << m_excess.size() << std::endl;
+    std::cerr << "Scavenger::clearExcess: excess now "
+              << (m_excessHead.load() - m_excessTail.load()) << std::endl;
 #endif
 
-    m_excessMutex.lock();
-    for (typename ObjectList::iterator i = m_excess.begin();
-	 i != m_excess.end(); ++i) {
-	delete *i;
+    size_t tail = m_excessTail.load(std::memory_order_relaxed);
+    size_t head = m_excessHead.load(std::memory_order_acquire);
+    while (tail != head) {
+        delete m_excess[tail % m_excess.size()];
         ++m_asExcess;
+        ++tail;
+        m_excessTail.store(tail, std::memory_order_release);
     }
-    m_excess.clear();
-    m_lastExcess = sec;
-    m_excessMutex.unlock();
+    m_lastExcess.store(sec, std::memory_order_relaxed);
 }
 
 }
