@@ -27,6 +27,7 @@
 #include "../common/Profiler.h"
 
 #include <array>
+#include <limits>
 
 namespace RubberBand {
 
@@ -721,8 +722,10 @@ R3Stretcher::process(const float *const *input, size_t samples, bool final)
     }
 
     int n = m_limits.overallMaxProcessSize;
+    bool overLimit = false;
     if (samples > size_t(n)) {
         m_log.log(0, "R3Stretcher::process: request exceeds overall limit", samples, n);
+        overLimit = true;
     } else {
         n = int(samples);
     }
@@ -867,7 +870,7 @@ R3Stretcher::process(const float *const *input, size_t samples, bool final)
         consume(final && inputIx >= n);
     }
 
-    if (final) {
+    if (final && !overLimit) {
         // We don't distinguish between Finished and "draining, but
         // haven't yet delivered all the samples" because the
         // distinction is meaningless internally - it only affects
@@ -895,7 +898,8 @@ R3Stretcher::retrieve(float *const *output, size_t samples) const
 {
     Profiler profiler("R3Stretcher::retrieve");
     
-    int got = samples;
+    // RingBuffer uses int
+    int got = int(std::min(samples, size_t(std::numeric_limits<int>::max())));
     
     m_log.log(2, "retrieve: requested, outbuf has", samples, m_channelData[0]->outbuf->getReadSpace());
     
