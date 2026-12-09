@@ -184,11 +184,17 @@ $ meson setup build_ios --cross-file cross/ios.txt && ninja -C build_ios
 
 The output files will be found in the `build_ios` directory.
 
+The cross file builds an arm64 binary with a minimum deployment target
+of iOS 11. You can edit `cross/ios.txt` to change this.
+
 To build for the simulator,
 
 ```
 $ meson setup build_sim --cross-file cross/ios-simulator.txt && ninja -C build_sim
 ```
+
+This builds for an arm64 native simulator. For Intel change the
+architecture and CPU in `cross/ios-simulator.txt` to x86_64.
 
 The output files will be found in the `build_sim` directory.
 

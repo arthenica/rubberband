@@ -1,10 +1,10 @@
 [constants]
 sysroot = '/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk'
-common_args = [ '-isysroot', sysroot, '-arch', 'x86_64', '-mios-version-min=8' ]
+common_args = [ '-isysroot', sysroot, '-arch', 'arm64', '-mios-simulator-version-min=11' ]
 
 [host_machine]
-cpu_family = 'x86_64'
-cpu = 'x86_64'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
 system = 'darwin'
 endian = 'little'
 
